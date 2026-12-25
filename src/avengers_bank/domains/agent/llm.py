@@ -15,7 +15,7 @@ def gemini_chat() -> BaseChatModel | None:
     if s.gemini_api_key is None:
         return None
     return ChatGoogleGenerativeAI(
-        model=s.gemini_model, google_api_key=s.gemini_api_key.get_secret_value(),
+        model=s.gemini_model, google_api_key=s.gemini_api_key.get_secret_value(), base_url=s.gemini_base_url,
         temperature=0, timeout=60, max_retries=2, reasoning_effort=s.gemini_thinking,
     )
 
@@ -27,7 +27,7 @@ def router_chat() -> BaseChatModel | None:
     if s.gemini_api_key is None:
         return None
     return ChatGoogleGenerativeAI(
-        model=s.gemini_router_model, google_api_key=s.gemini_api_key.get_secret_value(),
+        model=s.gemini_router_model, google_api_key=s.gemini_api_key.get_secret_value(), base_url=s.gemini_base_url,
         temperature=0, timeout=30, max_retries=2, reasoning_effort=s.gemini_router_thinking,
     )
 

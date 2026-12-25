@@ -16,7 +16,7 @@ QS = ["이번 달 식비 얼마 썼어?", "지난달 편의점에서 얼마 썼�
 
 async def main(model, thinking):
     s = get_settings()
-    llm = ChatGoogleGenerativeAI(model=model, google_api_key=s.gemini_api_key.get_secret_value(), temperature=0, reasoning_effort=thinking)
+    llm = ChatGoogleGenerativeAI(model=model, google_api_key=s.gemini_api_key.get_secret_value(), base_url=s.gemini_base_url, temperature=0, reasoning_effort=thinking)
     system = SystemMessage(f"{ROUTER}\n오늘은 {today_kst().isoformat()}(한국)이다.")
     for q in QS:
         t = time.perf_counter()

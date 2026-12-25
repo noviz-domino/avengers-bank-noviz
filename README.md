@@ -204,6 +204,7 @@ python -m http.server 8765 --bind 127.0.0.1 --directory frontend   # http://127.
 | `DATABASE_URL` | 로컬 실행 시 | PostgreSQL 접속 주소 (Docker Compose에서는 자동 설정) |
 | `SYSTEM_API_KEY` | 선택 | 시스템 작업(가맹점 결제 시뮬레이터, 카드 대금 출금, RAG 색인) 키, 32자 이상. 비우면 그 API만 꺼짐 |
 | `GEMINI_API_KEY` | AI·RAG에 필요 | [Google AI Studio](https://aistudio.google.com/apikey) 무료 키. 비우면 AI·RAG API만 `503`이고 은행 기능은 그대로 |
+| `GEMINI_BASE_URL` | 선택 | Gemini를 중계 서버로 부를 때 그 주소(끝의 `/v1beta`는 빼고). 비우면 Google로 직접 |
 | `GEMINI_MODEL`, `GEMINI_EMBEDDING_MODEL`, `GEMINI_THINKING` | 선택 | 담당 에이전트와 RAG가 쓰는 Gemini 모델과 생각 수준 |
 | `GEMINI_ROUTER_MODEL`, `GEMINI_ROUTER_THINKING` | 선택 | AI 상담 라우터만 쓰는 모델과 생각 수준. 비우면 `gemini-3.5-flash-lite`, `minimal` |
 | `AI_DAILY_LIMIT` | 선택 | 서버 전체 AI 호출 하루 한도 |
