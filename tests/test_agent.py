@@ -333,6 +333,32 @@ def test_thinking_setting_and_trace_metadata(monkeypatch):
     assert metadata(7, "s") == {"langfuse_user_id": "user-7", "langfuse_session_id": "s", "langfuse_tags": ["chat"]}
 
 
+def test_base_url_reaches_every_gemini_client(monkeypatch):
+    # RAG·담당·라우터 중 하나라도 빠지면 그곳만 중계 서버 키를 Google로 보내 401이 난다
+    import importlib.util
+
+    from avengers_bank.core.config import Settings
+    from avengers_bank.domains.agent import llm
+    from avengers_bank.domains.rag import ai
+
+    def original(module):  # conftest가 끈 함수 대신 원래 코드를 따로 불러온다
+        spec = importlib.util.spec_from_file_location("original_" + module.__name__.rsplit(".", 1)[-1], module.__file__)
+        copy = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(copy)
+        return copy
+
+    monkeypatch.setenv("GEMINI_API_KEY", "not-a-real-key")
+    for value, expected in (("https://gateway.test/gemini", "https://gateway.test/gemini"), ("", None)):  # 비우면 Google로 직접
+        monkeypatch.setenv("GEMINI_BASE_URL", value)
+        settings, sent = Settings(_env_file=None), []
+        rag, agent = original(ai), original(llm)
+        rag.get_settings = agent.get_settings = lambda: settings
+        monkeypatch.setattr(rag.genai, "Client", lambda **kw: sent.append(kw["http_options"].base_url))
+        agent.ChatGoogleGenerativeAI = lambda **kw: sent.append(kw["base_url"])
+        rag.gemini(), agent.gemini_chat(), agent.router_chat()
+        assert sent == [expected] * 3
+
+
 def events_of(response) -> list[tuple[str, dict]]:
     """SSE 본문을 (이벤트 이름, 데이터)로"""
     import json

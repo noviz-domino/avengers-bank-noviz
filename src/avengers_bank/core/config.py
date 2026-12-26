@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     clearing_hub_public_key: str | None = Field(default=None, pattern=r"^[A-Za-z0-9+/]{43}=$")
     # RAG·Agent (ADR 0013). 키가 없으면 RAG API는 503. 무료 티어 키만, GitHub Secrets에 넣지 않는다
     gemini_api_key: SecretStr | None = None
+    # Gemini를 중계 서버로 부를 때만 그 주소. 없으면 Google로 직접 (ADR 0038)
+    gemini_base_url: str | None = None
     gemini_model: str = "gemini-3.8-flash"
     gemini_embedding_model: str = "gemini-embedding-2"
     # Gemini 3의 생각 수준. 낮을수록 빠르다. low가 p50 15→8초 (ADR 0016 측정). minimal은 3.8 Flash가 지원하지 않음

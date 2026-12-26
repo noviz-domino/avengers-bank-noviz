@@ -1,8 +1,11 @@
 import asyncio
 import hashlib
+import json
 from datetime import date
+from functools import partial
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from sqlalchemy import select, update
 
@@ -175,6 +178,32 @@ async def test_gemini_gets_one_vector_per_text():
     with pytest.raises(ApiException) as e:  # 개수가 어긋나면 조용히 잘라 저장하지 않고 503
         await gemini_with(FakeModels(drop=1)).embed(["가", "나"], query=True)
     assert e.value.status_code == 503
+
+
+async def test_relay_embeds_the_openai_way(monkeypatch):
+    # 중계 서버는 임베딩을 OpenAI 방식으로만 받는다. 순서는 index로 맞춘다 (ADR 0038)
+    sent, replies = [], []
+
+    def relay(request):
+        body = json.loads(request.content)
+        sent.append((str(request.url), request.headers["authorization"], body["model"], body["dimensions"], body["input"]))
+        data = [{"index": i, "embedding": [float(i)] * EMBED_DIM} for i in range(len(body["input"]))]
+        return replies.pop() if replies else httpx.Response(200, json={"data": data[::-1]})
+
+    ai = GeminiAI("relay-key", "gemini-3.8-flash", "gemini-embedding-2", base_url="https://relay.test/")
+    monkeypatch.setattr(httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(relay)))
+    assert [v[0] for v in await ai.embed(["가", "나", "다"], query=True)] == [0.0, 1.0, 2.0]
+    # 질문·문서를 구분하는 접두어가 빠지면 저장된 벡터와 맞지 않는다
+    assert sent == [("https://relay.test/v1/embeddings", "Bearer relay-key", "gemini-embedding-2", EMBED_DIM,
+                     [f"task: search result | query: {t}" for t in "가나다"])]
+    await ai.embed(["가"], query=False, titles=["제목"])
+    assert sent[-1][-1] == ["title: 제목 | text: 가"]
+    malformed = [{"error": "x"}, [], {"data": None}, *({"data": [{"index": 0, "embedding": v}]} for v in (None, [1.0]))]
+    for bad in (httpx.Response(401), httpx.Response(200, text="<html>"), *(httpx.Response(200, json=m) for m in malformed)):
+        replies.append(bad)
+        with pytest.raises(ApiException) as e:  # 거절과 엉뚱한 응답은 503
+            await ai.embed(["가"], query=True)
+        assert e.value.status_code == 503
 
 
 async def test_gemini_bad_json_is_503():

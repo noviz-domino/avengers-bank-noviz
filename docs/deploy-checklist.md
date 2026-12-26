@@ -16,7 +16,7 @@
 1. **DB**: pgvector를 쓸 수 있는 PostgreSQL 17 (Neon, Supabase, Railway 등). 연결 문자열을 `postgresql+psycopg://...` 형식으로.
 2. **비밀 값**을 호스팅 설정에 넣기 (레포·이미지에 넣지 않음)
    - `DATABASE_URL`, `JWT_SECRET_KEY`(새로 생성: `python -c "import secrets; print(secrets.token_urlsafe(48))"`)
-   - `GEMINI_API_KEY`(유료 키), 필요하면 `GEMINI_MODEL`
+   - `GEMINI_API_KEY`(유료 키), 필요하면 `GEMINI_BASE_URL`(중계 서버를 쓸 때), `GEMINI_MODEL`
    - `SYSTEM_API_KEY`(32자 이상): 아래 RAG 색인에 필요. 선택: `LANGFUSE_*`
 3. **컨테이너 배포** (Render, Railway, Fly.io, Cloud Run 등): 포트 8000, 헬스 체크 경로 `/`
 4. **RAG 색인**: 첫 배포 뒤 한 번 `POST /system/rag/reindex` (헤더 `X-System-Key`)

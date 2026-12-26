@@ -6,7 +6,7 @@ from typing import Protocol, TypeVar
 import httpx
 from google import genai
 from google.genai import errors, types
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from avengers_bank.core.config import get_settings
 from avengers_bank.core.exceptions import ApiException
@@ -31,9 +31,22 @@ def unavailable(message: str, code: str = "AI_UNAVAILABLE") -> ApiException:
     return ApiException(status_code=503, code=code, message=message)
 
 
+class RelayVector(BaseModel):
+    index: int
+    embedding: list[float] = Field(min_length=EMBED_DIM, max_length=EMBED_DIM)
+
+
+class RelayVectors(BaseModel):
+    """중계 서버의 임베딩 응답. 형식이 어긋나면 ValidationError가 나서 503이 된다"""
+
+    data: list[RelayVector]
+
+
 class GeminiAI:
-    def __init__(self, api_key: str, model: str, embedding_model: str, thinking: str = "low"):
-        self.client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=TIMEOUT_MS))
+    def __init__(self, api_key: str, model: str, embedding_model: str, thinking: str = "low",
+                 base_url: str | None = None):
+        self.client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=TIMEOUT_MS, base_url=base_url))
+        self.api_key, self.base_url = api_key, base_url
         self.model, self.model_name, self.thinking = model, embedding_model, thinking
         self.embedding_model = f"{embedding_model}/{EMBED_DIM}/{EMBED_FORMAT}"
 
@@ -46,6 +59,9 @@ class GeminiAI:
         vectors = []
         try:
             for i in range(0, len(texts), BATCH):
+                if self.base_url:
+                    vectors += await self.embed_by_relay(self.base_url, texts[i:i + BATCH])
+                    continue
                 # 문자열 목록을 그대로 넘기면 SDK가 gemini-embedding-2에서 Content 하나로 합쳐 벡터가 1개만 온다.
                 # 텍스트마다 Content로 감싸야 텍스트마다 벡터가 하나씩 온다 (PR #19 리뷰)
                 contents = [types.Content(parts=[types.Part(text=t)]) for t in texts[i:i + BATCH]]
@@ -54,11 +70,20 @@ class GeminiAI:
                     config=types.EmbedContentConfig(output_dimensionality=EMBED_DIM),
                 )
                 vectors += [e.values for e in res.embeddings or []]
-        except (errors.APIError, httpx.HTTPError) as e:
+        except (errors.APIError, httpx.HTTPError, ValidationError) as e:
             raise unavailable(f"임베딩 서비스를 쓸 수 없습니다 ({type(e).__name__}).") from None
         if len(vectors) != len(texts):  # 개수가 어긋나면 zip이 조용히 잘라 엉뚱한 청크에 벡터가 붙는다
             raise unavailable(f"임베딩 개수가 맞지 않습니다 ({len(vectors)}/{len(texts)}).")
         return vectors
+
+    async def embed_by_relay(self, base_url: str, texts: list[str]) -> list[list[float]]:
+        """중계 서버는 임베딩을 OpenAI 방식으로만 받는다 (Gemini 방식 경로는 404, ADR 0038).
+        shortcut: 지금 쓰는 중계 서버 기준. Gemini 방식 임베딩만 받는 서버로 바꾸면 설정으로 나눈다"""
+        async with httpx.AsyncClient(timeout=TIMEOUT_MS / 1000) as http:
+            res = await http.post(f"{base_url.rstrip('/')}/v1/embeddings", headers={"Authorization": f"Bearer {self.api_key}"},
+                                  json={"model": self.model_name, "input": texts, "dimensions": EMBED_DIM})
+        rows = RelayVectors.model_validate_json(res.raise_for_status().content).data
+        return [r.embedding for r in sorted(rows, key=lambda r: r.index)]
 
     async def generate_json(self, prompt: str, schema: type[T]) -> T:
         try:
@@ -81,7 +106,8 @@ def gemini() -> GeminiAI | None:
     s = get_settings()
     if s.gemini_api_key is None:
         return None
-    return GeminiAI(s.gemini_api_key.get_secret_value(), s.gemini_model, s.gemini_embedding_model, s.gemini_thinking)
+    return GeminiAI(s.gemini_api_key.get_secret_value(), s.gemini_model, s.gemini_embedding_model, s.gemini_thinking,
+                    s.gemini_base_url)
 
 
 def get_ai() -> AI:
