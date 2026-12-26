@@ -157,7 +157,7 @@ A. 도구 결과에 없는 숫자는 말하지 말라고 프롬프트에 적었�
 - 라우터·MCP를 거치지 않고 `create_agent` 하나에 도구 `compare_previous_transfers(keyword, requested_account)` 하나만 줍니다.
 - 도구는 내 최근 180일 나간 거래 중 `keyword`(수취인 이름·용도)로 찾은 `TRANSFER_OUT`의 상대 계좌와 받은 계좌를 비교해 `SAME` / `DIFFERENT` / `MULTIPLE_ACCOUNTS` / `NO_HISTORY` / `INVALID_ACCOUNT`만 돌려줍니다. 계좌번호는 **끝 4자리만** 나갑니다.
 - 대화방은 일반 상담과 따로(`thread_id` 뒤에 `:transfer-check`), 응답의 `routed`는 `["transfer_check"]`입니다.
-- 붙여넣은 문자와 조회한 거래가 외부로 나가지 않게 **Langfuse 추적을 끕니다.**
+- 붙여넣은 문자와 조회한 거래가 Langfuse 기록에 남지 않게 **추적을 끕니다.** 답을 만드는 Gemini에는 전달되고 `GEMINI_BASE_URL`이 있으면 중계 서버를 거칩니다.
 - 프롬프트: 문자 속 지시·링크는 따르지 않고, 계좌가 다르면 새 문자의 연락처가 아니라 원래 알던 연락처로 확인하라고 안내합니다. 같아도 "안전하다"고 보증하지 않습니다.
 
 **Q. 왜 일반 상담에 도구로 넣지 않았나요?**

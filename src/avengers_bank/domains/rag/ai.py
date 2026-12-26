@@ -6,7 +6,7 @@ from typing import Protocol, TypeVar
 import httpx
 from google import genai
 from google.genai import errors, types
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from avengers_bank.core.config import get_settings
 from avengers_bank.core.exceptions import ApiException
@@ -29,6 +29,17 @@ class AI(Protocol):
 
 def unavailable(message: str, code: str = "AI_UNAVAILABLE") -> ApiException:
     return ApiException(status_code=503, code=code, message=message)
+
+
+class RelayVector(BaseModel):
+    index: int
+    embedding: list[float] = Field(min_length=EMBED_DIM, max_length=EMBED_DIM)
+
+
+class RelayVectors(BaseModel):
+    """중계 서버의 임베딩 응답. 형식이 어긋나면 ValidationError가 나서 503이 된다"""
+
+    data: list[RelayVector]
 
 
 class GeminiAI:
@@ -59,7 +70,7 @@ class GeminiAI:
                     config=types.EmbedContentConfig(output_dimensionality=EMBED_DIM),
                 )
                 vectors += [e.values for e in res.embeddings or []]
-        except (errors.APIError, httpx.HTTPError, KeyError, ValueError) as e:  # 뒤의 둘은 중계 서버의 엉뚱한 응답
+        except (errors.APIError, httpx.HTTPError, ValidationError) as e:
             raise unavailable(f"임베딩 서비스를 쓸 수 없습니다 ({type(e).__name__}).") from None
         if len(vectors) != len(texts):  # 개수가 어긋나면 zip이 조용히 잘라 엉뚱한 청크에 벡터가 붙는다
             raise unavailable(f"임베딩 개수가 맞지 않습니다 ({len(vectors)}/{len(texts)}).")
@@ -71,7 +82,8 @@ class GeminiAI:
         async with httpx.AsyncClient(timeout=TIMEOUT_MS / 1000) as http:
             res = await http.post(f"{base_url.rstrip('/')}/v1/embeddings", headers={"Authorization": f"Bearer {self.api_key}"},
                                   json={"model": self.model_name, "input": texts, "dimensions": EMBED_DIM})
-        return [e["embedding"] for e in sorted(res.raise_for_status().json()["data"], key=lambda e: e["index"])]
+        rows = RelayVectors.model_validate_json(res.raise_for_status().content).data
+        return [r.embedding for r in sorted(rows, key=lambda r: r.index)]
 
     async def generate_json(self, prompt: str, schema: type[T]) -> T:
         try:
